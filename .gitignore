@@ -1,0 +1,8 @@
+.env
+node_modules/
+dist/
+__pycache__/
+*.pyc
+CLAUDE.md
+DESIGN.md
+docs/example/grafana.json

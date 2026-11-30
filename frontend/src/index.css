@@ -1,0 +1,55 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Semantic tokens — source of truth is DESIGN.md. */
+:root {
+  --radius: 0.5rem;
+
+  --background: oklch(0.982 0.008 85);
+  --foreground: oklch(0.22 0.03 245);
+  --card: oklch(0.995 0.004 85);
+  --primary: oklch(0.42 0.09 205);
+  --primary-foreground: oklch(0.995 0.004 85);
+  --secondary: oklch(0.94 0.015 85);
+  --secondary-foreground: oklch(0.22 0.03 245);
+  --muted: oklch(0.945 0.012 85);
+  --muted-foreground: oklch(0.48 0.03 245);
+  --accent: oklch(0.68 0.16 35);
+  --accent-foreground: oklch(0.995 0.004 85);
+  --destructive: oklch(0.55 0.22 27);
+  --border: oklch(0.88 0.018 85);
+
+  --chart-1: #1f5a75;
+  --chart-2: #d97442;
+  --chart-3: #4e8a6b;
+  --chart-4: #a38040;
+  --chart-5: #6e56a8;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+    font-feature-settings: "ss01", "cv11";
+  }
+  h1,
+  h2,
+  h3,
+  h4 {
+    @apply font-serif;
+    letter-spacing: -0.02em;
+  }
+}
+
+@layer components {
+  .eyebrow {
+    @apply font-mono text-xs uppercase text-muted-foreground;
+    letter-spacing: 0.14em;
+  }
+  .num {
+    font-variant-numeric: tabular-nums;
+  }
+}

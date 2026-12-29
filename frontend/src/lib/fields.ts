@@ -37,6 +37,19 @@ const LABELS: Record<string, string> = {
   on_time: "Tempo ligada",
   overheated: "Superaquecida",
   nickname: "Apelido",
+  hub: "Hub",
+  host: "Host",
+  state: "Ligada",
+  available: "Disponível",
+  children_count: "Dispositivos conectados",
+  cloud_connection: "Conexão com a nuvem",
+  temperature_c: "Temperatura",
+  humidity_pct: "Umidade",
+  temperature_warning: "Alerta de temperatura",
+  humidity_warning: "Alerta de umidade",
+  battery_pct: "Bateria",
+  battery_low: "Bateria fraca",
+  report_interval_s: "Intervalo de envio (s)",
   device_id: "ID do dispositivo",
 };
 
@@ -52,6 +65,12 @@ export function fieldValue(v: FieldValue): string {
     return v.toLocaleString("pt-BR", { maximumFractionDigits: 3 });
   }
   return v;
+}
+
+/** Flags may be stored as booleans, 0/1 or strings; null when absent. */
+export function flag(v: FieldValue | undefined): boolean | null {
+  if (v == null) return null;
+  return !["false", "0"].includes(String(v).trim().toLowerCase());
 }
 
 export type Tone = "primary" | "success" | "warning" | "destructive" | "muted";

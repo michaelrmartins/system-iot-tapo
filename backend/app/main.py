@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse
 
 from .config import settings
 from .influx import InfluxClient, InfluxError, quote_string
+from .models import is_false, resolve_category, resolve_model
 
 # Time range -> GROUP BY time() bucket for charts.
 RANGES: dict[str, str] = {
@@ -19,14 +20,6 @@ RANGES: dict[str, str] = {
     "7d": "30m",
     "30d": "3h",
 }
-
-ENERGY_FIELDS = (
-    "power_w",
-    "current_a",
-    "voltage_v",
-    "consumption_today_kwh",
-    "consumption_this_month_kwh",
-)
 
 _TOPIC_RE = re.compile(r"^[\w\-/.: ]{1,200}$")
 
@@ -89,7 +82,12 @@ async def _snapshots() -> list[dict[str, Any]]:
         f = d["fields"]
         today = _num(f.get("consumption_today_kwh"))
         month = _num(f.get("consumption_this_month_kwh"))
-        d["online"] = now_ms - d["last_seen"] <= settings.online_threshold_seconds * 1000
+        d["model"] = resolve_model(d["topic"], d["name"], f)
+        d["category"] = resolve_category(d["model"], f)
+        # Hub children (sensors, switches) also report `available`: false means
+        # the hub is up but has lost contact with them.
+        fresh = now_ms - d["last_seen"] <= settings.online_threshold_seconds * 1000
+        d["online"] = fresh and not is_false(f.get("available"))
         d["cost_today_brl"] = today * settings.tariff if today is not None else None
         d["cost_month_brl"] = month * settings.tariff if month is not None else None
         out.append(d)
@@ -116,6 +114,8 @@ async def config():
 @app.get("/api/devices")
 async def devices():
     devs = await _snapshots()
+    # Totals are about energy: hubs, sensors and switches don't take part.
+    plugs = [d for d in devs if d["category"] == "energy"]
 
     tz = ZoneInfo(settings.timezone)
     now = datetime.now(tz)
@@ -125,7 +125,7 @@ async def devices():
         return seen.strftime(fmt) == now.strftime(fmt)
 
     def total(key: str, include) -> float:
-        vals = (_num(d["fields"].get(key)) for d in devs if include(d))
+        vals = (_num(d["fields"].get(key)) for d in plugs if include(d))
         return sum(v for v in vals if v is not None)
 
     # The plug's counters reset daily/monthly: a reading from an earlier
@@ -143,34 +143,43 @@ async def devices():
             "kwh_month": kwh_month,
             "cost_today_brl": kwh_today * settings.tariff,
             "cost_month_brl": kwh_month * settings.tariff,
-            "online": sum(1 for d in devs if d["online"]),
-            "count": len(devs),
+            "online": sum(1 for d in plugs if d["online"]),
+            "count": len(plugs),
         },
         "tariff_brl_per_kwh": settings.tariff,
     }
 
 
-@app.get("/api/series")
-async def device_series(topic: str = Query(...), range: str = Query("24h")):
-    """Power / voltage / current over time for one device."""
-    _check_range(range)
+async def _history(topic: str, range_: str, fields: tuple[str, ...]) -> dict[str, Any]:
+    """Bucketed mean of some numeric fields over time for one device."""
+    _check_range(range_)
     if not _TOPIC_RE.match(topic):
         raise HTTPException(400, "invalid topic")
+    columns = ", ".join(f'mean("{f}") AS "{f}"' for f in fields)
     series = await influx.query(
-        'SELECT mean("power_w") AS "power_w", mean("voltage_v") AS "voltage_v", '
-        'mean("current_a") AS "current_a" '
-        f'FROM {M} WHERE "topic" = {quote_string(topic)} AND time > now() - {range} '
-        f"GROUP BY time({RANGES[range]}) fill(none)"
+        f"SELECT {columns} "
+        f'FROM {M} WHERE "topic" = {quote_string(topic)} AND time > now() - {range_} '
+        f"GROUP BY time({RANGES[range_]}) fill(none)"
     )
     rows = series[0]["rows"] if series else []
     return {
         "topic": topic,
-        "range": range,
-        "points": [
-            [r["time"], r.get("power_w"), r.get("voltage_v"), r.get("current_a")] for r in rows
-        ],
-        "columns": ["time", "power_w", "voltage_v", "current_a"],
+        "range": range_,
+        "points": [[r["time"], *(r.get(f) for f in fields)] for r in rows],
+        "columns": ["time", *fields],
     }
+
+
+@app.get("/api/series")
+async def device_series(topic: str = Query(...), range: str = Query("24h")):
+    """Power / voltage / current over time for one plug."""
+    return await _history(topic, range, ("power_w", "voltage_v", "current_a"))
+
+
+@app.get("/api/climate")
+async def climate_series(topic: str = Query(...), range: str = Query("24h")):
+    """Temperature / humidity over time for one sensor."""
+    return await _history(topic, range, ("temperature_c", "humidity_pct"))
 
 
 @app.get("/api/voltage")

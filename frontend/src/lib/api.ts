@@ -1,8 +1,13 @@
 export type FieldValue = number | string | boolean;
 
+/** Dashboard section of a device; null when its model is not supported yet. */
+export type Category = "energy" | "sensor" | "hub" | "switch";
+
 export interface Device {
   topic: string;
   name: string;
+  model: string | null;
+  category: Category | null;
   last_seen: number;
   online: boolean;
   fields: Record<string, FieldValue>;
@@ -40,8 +45,9 @@ export type Point = [number, number | null];
 export interface SeriesResponse {
   topic: string;
   range: string;
-  /** [time, power_w, voltage_v, current_a] */
-  points: [number, number | null, number | null, number | null][];
+  /** Names of the values in each point, starting with "time". */
+  columns: string[];
+  points: [number, ...(number | null)[]][];
 }
 
 export interface VoltageResponse {
@@ -68,6 +74,8 @@ export const api = {
   devices: () => get<DevicesResponse>("/api/devices"),
   series: (topic: string, range: string) =>
     get<SeriesResponse>(`/api/series?topic=${encodeURIComponent(topic)}&range=${range}`),
+  climate: (topic: string, range: string) =>
+    get<SeriesResponse>(`/api/climate?topic=${encodeURIComponent(topic)}&range=${range}`),
   voltage: (range: string) => get<VoltageResponse>(`/api/voltage?range=${range}`),
 };
 

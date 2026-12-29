@@ -31,6 +31,7 @@ export default function OverviewPage() {
   }
 
   const data = devicesQ.data;
+  const plugs = data?.devices.filter((d) => d.category === "energy") ?? [];
   return (
     <div className="space-y-6">
       <header>
@@ -44,9 +45,9 @@ export default function OverviewPage() {
       </header>
 
       {data ? <SummaryCard totals={data.totals} tariff={data.tariff_brl_per_kwh} /> : <Skeleton className="h-36" />}
-      {data ? <DevicesTable devices={data.devices} range={range} /> : <Skeleton className="h-80" />}
+      {data ? <DevicesTable devices={plugs} range={range} /> : <Skeleton className="h-80" />}
       <ChartsCard
-        devices={data?.devices ?? []}
+        devices={plugs}
         voltage={voltageQ.data}
         voltageError={voltageQ.error}
         config={configQ.data}
@@ -141,7 +142,7 @@ function DevicesTable({ devices, range }: { devices: Device[]; range: string }) 
   const open = (d: Device) => navigate(`/?device=${encodeURIComponent(d.topic)}&range=${range}`);
 
   if (!devices.length) {
-    return <Notice>Nenhum dispositivo encontrado no InfluxDB no período de busca.</Notice>;
+    return <Notice>Nenhuma tomada encontrada no InfluxDB no período de busca.</Notice>;
   }
 
   return (
